@@ -12,6 +12,7 @@ from app.insights.router import router as insights_router
 from app.ious.router import router as ious_router
 from app.payment_methods.router import router as payment_methods_router
 from app.reminders.router import internal_router, router as push_router
+from app.savings.plans_router import router as plans_router
 from app.savings.router import router as savings_router
 from app.subscriptions.router import merchants_router, router as subscriptions_router
 
@@ -49,6 +50,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(insights_router)
     app.include_router(ious_router)
     app.include_router(savings_router)
+    app.include_router(plans_router)
     app.include_router(push_router)
     app.include_router(internal_router)
     return app

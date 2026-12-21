@@ -53,6 +53,49 @@ def upgrade() -> None:
         'fk_iou_items_savings_pot_id', 'iou_items', 'savings_pots', ['savings_pot_id'], ['id'], ondelete='SET NULL'
     )
     op.create_index('ix_iou_items_savings_pot_id', 'iou_items', ['savings_pot_id'])
+    op.create_table(
+        'cash_plans',
+        sa.Column('id', sa.Uuid(), nullable=False),
+        sa.Column('title', sa.String(), nullable=False),
+        sa.Column('available', sa.Numeric(12, 2), nullable=False),
+        sa.Column('made_on', sa.Date(), nullable=False),
+        sa.Column('closed_at', sa.DateTime(timezone=True), nullable=True),
+        sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+        sa.CheckConstraint('available > 0', name='ck_cash_plans_available_positive'),
+        sa.PrimaryKeyConstraint('id'),
+    )
+    op.create_table(
+        'cash_plan_lines',
+        sa.Column('id', sa.Uuid(), nullable=False),
+        sa.Column('plan_id', sa.Uuid(), nullable=False),
+        sa.Column('kind', sa.String(), nullable=False),
+        sa.Column('payment_method_id', sa.Uuid(), nullable=True),
+        sa.Column('pot_id', sa.Uuid(), nullable=True),
+        sa.Column('iou_item_id', sa.Uuid(), nullable=True),
+        sa.Column('label', sa.String(), nullable=False),
+        sa.Column('amount', sa.Numeric(12, 2), nullable=False),
+        sa.Column('done_at', sa.Date(), nullable=True),
+        sa.Column('iou_repayment_id', sa.Uuid(), nullable=True),
+        sa.Column('sort', sa.Integer(), server_default=sa.text('0'), nullable=False),
+        sa.CheckConstraint('amount > 0', name='ck_cash_plan_lines_amount_positive'),
+        sa.CheckConstraint("kind IN ('card', 'pot', 'iou', 'other')", name='ck_cash_plan_lines_kind'),
+        sa.CheckConstraint(
+            "(kind = 'card' OR payment_method_id IS NULL) AND (kind = 'pot' OR pot_id IS NULL) "
+            "AND (kind = 'iou' OR iou_item_id IS NULL)",
+            name='ck_cash_plan_lines_refs_match_kind',
+        ),
+        sa.ForeignKeyConstraint(['plan_id'], ['cash_plans.id'], ondelete='CASCADE'),
+        sa.ForeignKeyConstraint(['payment_method_id'], ['payment_methods.id'], ondelete='SET NULL'),
+        sa.ForeignKeyConstraint(['pot_id'], ['savings_pots.id'], ondelete='SET NULL'),
+        sa.ForeignKeyConstraint(['iou_item_id'], ['iou_items.id'], ondelete='SET NULL'),
+        sa.ForeignKeyConstraint(['iou_repayment_id'], ['iou_repayments.id'], ondelete='SET NULL'),
+        sa.PrimaryKeyConstraint('id'),
+    )
+    op.create_index('ix_cash_plan_lines_plan_id', 'cash_plan_lines', ['plan_id'])
+    op.add_column('pot_entries', sa.Column('plan_line_id', sa.Uuid(), nullable=True))
+    op.create_foreign_key(
+        'fk_pot_entries_plan_line_id', 'pot_entries', 'cash_plan_lines', ['plan_line_id'], ['id'], ondelete='SET NULL'
+    )
     op.add_column('payment_methods', sa.Column('balance', sa.Numeric(12, 2), nullable=True))
     op.create_check_constraint(
         'ck_payment_methods_balance_gift_card', 'payment_methods', "balance IS NULL OR type = 'gift_card'"
@@ -65,5 +108,9 @@ def downgrade() -> None:
     op.drop_column('iou_items', 'savings_pot_id')
     op.drop_constraint('ck_payment_methods_balance_gift_card', 'payment_methods', type_='check')
     op.drop_column('payment_methods', 'balance')
+    op.drop_constraint('fk_pot_entries_plan_line_id', 'pot_entries', type_='foreignkey')
+    op.drop_column('pot_entries', 'plan_line_id')
+    op.drop_table('cash_plan_lines')
+    op.drop_table('cash_plans')
     op.drop_table('pot_entries')
     op.drop_table('savings_pots')

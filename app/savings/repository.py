@@ -75,9 +75,11 @@ class SavingsRepository:
         happened_on: date,
         note: str | None,
         iou_repayment_id: uuid.UUID | None = None,
+        plan_line_id: uuid.UUID | None = None,
     ) -> PotEntry:
         entry = PotEntry(
-            pot_id=pot_id, amount=amount, happened_on=happened_on, note=note, iou_repayment_id=iou_repayment_id
+            pot_id=pot_id, amount=amount, happened_on=happened_on, note=note,
+            iou_repayment_id=iou_repayment_id, plan_line_id=plan_line_id
         )
         self.db.add(entry)
         self.db.flush()
@@ -106,3 +108,8 @@ class SavingsRepository:
                 .order_by(IouItem.happened_on, IouItem.created_at, IouItem.id)
             )
         )
+
+    def delete_entries_for_plan_line(self, line_id: uuid.UUID) -> None:
+        for entry in self.db.scalars(select(PotEntry).where(PotEntry.plan_line_id == line_id)):
+            self.db.delete(entry)
+        self.db.flush()

@@ -34,7 +34,7 @@ def _call(fn, *args):
     except service.DuplicatePot:
         raise HTTPException(status_code=409, detail="A pot with that name already exists") from None
     except service.EntryLocked:
-        raise HTTPException(status_code=409, detail="This entry came from an IOU repayment or a cash plan; undo it there") from None
+        raise HTTPException(status_code=409, detail="This entry came from a Paisa Vasool repayment or a cash plan; undo it there") from None
 
 
 @router.get("/summary", response_model=SummaryOut)

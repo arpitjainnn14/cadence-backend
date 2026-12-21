@@ -152,7 +152,7 @@ def _check_pot(pots: SavingsRepository, pot_id: uuid.UUID | None, direction: Iou
     if pots.get_pot(pot_id) is None:
         raise InvalidIou("Unknown savings pot")
     if direction != IouDirection.they_owe:
-        raise InvalidIou("Only money you get back can go to a savings pot")
+        raise InvalidIou("Only an item you are collecting can go to a savings pot")
 
 
 def create_item(
