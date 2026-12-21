@@ -9,6 +9,7 @@ from app.core.config import Settings, get_settings
 from app.core.docs import router as docs_router
 from app.core.health import HealthRepo
 from app.insights.router import router as insights_router
+from app.ious.router import router as ious_router
 from app.payment_methods.router import router as payment_methods_router
 from app.reminders.router import internal_router, router as push_router
 from app.subscriptions.router import merchants_router, router as subscriptions_router
@@ -45,6 +46,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(subscriptions_router)
     app.include_router(merchants_router)
     app.include_router(insights_router)
+    app.include_router(ious_router)
     app.include_router(push_router)
     app.include_router(internal_router)
     return app

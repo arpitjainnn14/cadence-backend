@@ -30,3 +30,8 @@ class CardNetwork(StrEnum):
     visa = "visa"
     mastercard = "mastercard"
     rupay = "rupay"
+
+
+class IouDirection(StrEnum):
+    they_owe = "they_owe"  # "You get": they owe the owner
+    i_owe = "i_owe"  # "You give": the owner owes them

@@ -3,6 +3,7 @@ import uuid
 from sqlalchemy import case, select
 from sqlalchemy.orm import Session, defer
 
+from app.ious.models import IouItem
 from app.payment_methods.models import PaymentMethod
 from app.shared.enums import CardNetwork, PaymentMethodType
 from app.subscriptions.models import Subscription
@@ -89,6 +90,6 @@ class PaymentMethodRepository:
         self.db.flush()
         # Subscriptions already loaded in this session still hold the old id; make them re-read.
         for obj in self.db.identity_map.values():
-            if isinstance(obj, Subscription) and obj.payment_method_id == method.id:
+            if isinstance(obj, (Subscription, IouItem)) and obj.payment_method_id == method.id:
                 self.db.expire(obj, ["payment_method_id"])
         return names
