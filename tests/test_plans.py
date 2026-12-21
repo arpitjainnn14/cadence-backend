@@ -340,3 +340,11 @@ def test_delete_plan_keeps_done_side_effects(auth):
     assert auth.delete(f"{PLANS}/{b['id']}", headers=h(auth)).status_code == 204
     d = pot_detail(auth, p["id"])
     assert d["balance"] == "10.00" and d["entries"][0]["source"] == "manual"
+
+
+def test_plan_defaults_use_ist_today(auth, monkeypatch):
+    from datetime import date
+
+    monkeypatch.setattr("app.savings.plans_service.today_ist", lambda: date(2026, 12, 22))
+    b = plan(auth).json()
+    assert b["made_on"] == "2026-12-22" and b["title"] == "Plan · 22 Dec"

@@ -250,3 +250,11 @@ def test_patch_balance_on_non_gift_card_422(auth):
     uid = auth.post(PM, data={"type": "upi", "name": "GPay"}, headers=h(auth)).json()["id"]
     assert auth.patch(f"{PM}/{uid}", json={"balance": "5"}, headers=h(auth)).status_code == 422
     assert auth.patch(f"{PM}/{uid}", json={"balance": None}, headers=h(auth)).status_code == 200
+
+
+def test_opening_balance_dated_ist_today(auth, monkeypatch):
+    from datetime import date
+
+    monkeypatch.setattr("app.savings.service.today_ist", lambda: date(2026, 12, 22))
+    p = make_pot(auth, opening_balance="500")
+    assert auth.get(f"/api/savings/pots/{p['id']}").json()["entries"][0]["happened_on"] == "2026-12-22"

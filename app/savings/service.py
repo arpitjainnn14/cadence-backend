@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from app.savings.models import PotEntry, SavingsPot
 from app.savings.repository import SavingsRepository
+from app.shared.billing import today_ist
 from app.savings.schemas import (
     BalanceSet,
     EntryCreate,
@@ -108,7 +109,7 @@ def create_pot(repo: SavingsRepository, data: PotCreate) -> PotOut:
         raise DuplicatePot
     pot = repo.add_pot(name=data.name, place=data.place, color=data.color, target=data.target, note=data.note)
     if data.opening_balance:
-        repo.add_entry(pot.id, data.opening_balance, datetime.now(UTC).date(), "Opening balance")
+        repo.add_entry(pot.id, data.opening_balance, today_ist(), "Opening balance")
     return pots_out(repo, [pot])[0]
 
 

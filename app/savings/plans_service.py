@@ -9,6 +9,7 @@ from app.savings.models import CashPlan, CashPlanLine
 from app.savings.plans_repository import PlanRepository
 from app.savings.plans_schemas import LineIn, LineOut, PlanCreate, PlanOut, PlanUpdate
 from app.savings.repository import SavingsRepository
+from app.shared.billing import today_ist
 from app.shared.enums import IouDirection
 
 ZERO = Decimal("0.00")
@@ -145,7 +146,7 @@ def create_plan(r: Repos, data: PlanCreate) -> PlanOut:
     if r.plans.open_plan() is not None:
         raise PlanConflict("There is already an open plan; close it first")
     resolved = [_resolve(r, ln) for ln in data.lines]  # validate everything before writing
-    today = date.today()
+    today = today_ist()
     plan = r.plans.add_plan(data.title or _default_title(today), data.available, today)
     for i, fields in enumerate(resolved):
         r.plans.add_line(plan, sort=i, **fields)
