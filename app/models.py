@@ -4,6 +4,7 @@ from app.insights.models import AppSetting
 from app.ious.models import IouItem, IouPerson, IouReminderLog, IouRepayment
 from app.payment_methods.models import PaymentMethod
 from app.reminders.models import PushSubscription, ReminderLog
+from app.savings.models import PotEntry, SavingsPot
 from app.subscriptions.models import CATEGORIES, Subscription
 
 __all__ = [
@@ -15,9 +16,11 @@ __all__ = [
     "IouRepayment",
     "LoginAttempt",
     "PaymentMethod",
+    "PotEntry",
     "PushSubscription",
     "RefreshToken",
     "ReminderLog",
+    "SavingsPot",
     "Subscription",
     "User",
 ]

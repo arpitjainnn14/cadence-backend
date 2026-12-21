@@ -61,7 +61,7 @@ def test_create_with_image_and_fetch_it(auth):
     assert r.status_code == 201
     body = r.json()
     assert body["has_image"] is True and body["display_name"] == "HDFC Regalia"
-    assert set(body) == {"id", "type", "bank", "name", "network", "display_name", "color", "has_image", "is_active"}
+    assert set(body) == {"id", "type", "bank", "name", "network", "display_name", "color", "balance", "has_image", "is_active"}
     img = auth.get(f"{URL}/{body['id']}/image")
     assert img.status_code == 200 and img.content == PNG
     assert img.headers["content-type"] == "image/png"

@@ -2,7 +2,9 @@ import re
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, LargeBinary, String, Uuid, func, true
+from decimal import Decimal
+
+from sqlalchemy import Boolean, CheckConstraint, DateTime, LargeBinary, Numeric, String, Uuid, func, true
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
@@ -12,6 +14,9 @@ from app.shared.enums import CardNetwork, PaymentMethodType
 
 class PaymentMethod(Base):
     __tablename__ = "payment_methods"
+    __table_args__ = (
+        CheckConstraint("balance IS NULL OR type = 'gift_card'", name="ck_payment_methods_balance_gift_card"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     type: Mapped[PaymentMethodType] = mapped_column(pg_enum(PaymentMethodType, "payment_method_type"))
@@ -21,6 +26,7 @@ class PaymentMethod(Base):
     color: Mapped[str | None] = mapped_column(String)
     image: Mapped[bytes | None] = mapped_column(LargeBinary)
     image_mime: Mapped[str | None] = mapped_column(String)
+    balance: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

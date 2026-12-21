@@ -3,7 +3,7 @@ from typing import BinaryIO
 
 from app.payment_methods.models import PaymentMethod
 from app.payment_methods.repository import PaymentMethodRepository
-from app.payment_methods.schemas import PaymentMethodCreate, PaymentMethodUpdate, check_network
+from app.payment_methods.schemas import PaymentMethodCreate, PaymentMethodUpdate, check_balance, check_network
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024
 
@@ -59,7 +59,7 @@ def create_method(
     repo: PaymentMethodRepository, data: PaymentMethodCreate, image: tuple[bytes, str] | None
 ) -> PaymentMethod:
     """Create a payment method, optionally with already-validated card art."""
-    method = repo.add(data.type, data.bank, data.name, data.network, data.color)
+    method = repo.add(data.type, data.bank, data.name, data.network, data.color, data.balance)
     if image:
         repo.set_image(method, *image)
     return method
@@ -71,6 +71,7 @@ def update_method(repo: PaymentMethodRepository, method_id: uuid.UUID, data: Pay
     changes = data.model_dump(exclude_unset=True)
     try:
         check_network(method.type, changes.get("network", method.network))
+        check_balance(method.type, changes.get("balance"))
     except ValueError as e:
         raise InvalidPaymentMethod(str(e)) from None
     repo.update(method, changes)

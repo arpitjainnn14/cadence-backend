@@ -1,4 +1,5 @@
 import uuid
+from decimal import Decimal
 
 from sqlalchemy import case, select
 from sqlalchemy.orm import Session, defer
@@ -55,9 +56,10 @@ class PaymentMethodRepository:
         name: str,
         network: CardNetwork | None,
         color: str | None = None,
+        balance: Decimal | None = None,
     ) -> PaymentMethod:
         """Add a payment method. Flushes; the caller's unit of work commits."""
-        method = PaymentMethod(type=type, bank=bank, name=name, network=network, color=color)
+        method = PaymentMethod(type=type, bank=bank, name=name, network=network, color=color, balance=balance)
         self.db.add(method)
         self.db.flush()
         return method
