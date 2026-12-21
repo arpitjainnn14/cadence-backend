@@ -182,8 +182,8 @@ def create_item(
     return item_out(item)
 
 
-def get_item(repo: IouRepository, item_id: uuid.UUID) -> IouItem:
-    item = repo.get_item(item_id)
+def get_item(repo: IouRepository, item_id: uuid.UUID, lock: bool = False) -> IouItem:
+    item = repo.get_item(item_id, lock=lock)
     if item is None:
         raise ItemNotFound
     return item
@@ -214,7 +214,7 @@ def delete_item(repo: IouRepository, pots: SavingsRepository, item_id: uuid.UUID
 def add_repayment(
     repo: IouRepository, pots: SavingsRepository, item_id: uuid.UUID, data: RepaymentCreate
 ) -> ItemOut:
-    item = get_item(repo, item_id)
+    item = get_item(repo, item_id, lock=True)  # a double tap waits here, then sees the lower remaining
     if item.settled:
         raise InvalidIou("This item is already settled")
     if data.amount > item.remaining:

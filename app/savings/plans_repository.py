@@ -45,8 +45,12 @@ class PlanRepository:
         self.db.delete(plan)
         self.db.flush()
 
-    def get_line(self, line_id: uuid.UUID) -> CashPlanLine | None:
-        return self.db.get(CashPlanLine, line_id)
+    def get_line(self, line_id: uuid.UUID, lock: bool = False) -> CashPlanLine | None:
+        """`lock=True` takes the row lock (and re-reads fresh state), so a double submit waits its turn."""
+        if not lock:
+            return self.db.get(CashPlanLine, line_id)
+        stmt = select(CashPlanLine).where(CashPlanLine.id == line_id).with_for_update()
+        return self.db.scalar(stmt.execution_options(populate_existing=True))
 
     def add_line(self, plan: CashPlan, **fields: object) -> CashPlanLine:
         line = CashPlanLine(plan_id=plan.id, **fields)

@@ -218,7 +218,7 @@ def replace_lines(r: Repos, plan_id: uuid.UUID, lines: list[LineIn]) -> PlanOut:
 
 
 def _get_line(r: Repos, line_id: uuid.UUID) -> CashPlanLine:
-    line = r.plans.get_line(line_id)
+    line = r.plans.get_line(line_id, lock=True)  # a double tap waits here, then sees done_at set
     if line is None:
         raise LineNotFound
     return line
@@ -235,7 +235,7 @@ def mark_done(r: Repos, line_id: uuid.UUID, on: date) -> PlanOut:
             raise InvalidPlan("That pot no longer exists")
         r.pots.add_entry(line.pot_id, line.amount, on, f"Cash plan · {plan.title}"[:200], plan_line_id=line.id)
     elif line.kind == "iou":
-        item = r.ious.get_item(line.iou_item_id) if line.iou_item_id else None
+        item = r.ious.get_item(line.iou_item_id, lock=True) if line.iou_item_id else None
         if item is None:
             raise InvalidPlan("That Paisa Vasool item no longer exists")
         if item.direction != IouDirection.i_owe:

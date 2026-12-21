@@ -45,8 +45,12 @@ class IouRepository:
         return count
 
     # items
-    def get_item(self, item_id: uuid.UUID) -> IouItem | None:
-        return self.db.scalar(select(IouItem).options(selectinload(IouItem.repayments)).where(IouItem.id == item_id))
+    def get_item(self, item_id: uuid.UUID, lock: bool = False) -> IouItem | None:
+        """`lock=True` takes the row lock (and re-reads fresh state), so a double submit waits its turn."""
+        stmt = select(IouItem).options(selectinload(IouItem.repayments)).where(IouItem.id == item_id)
+        if lock:
+            stmt = stmt.with_for_update().execution_options(populate_existing=True)
+        return self.db.scalar(stmt)
 
     def add_item(self, person: IouPerson, **fields: object) -> IouItem:
         item = IouItem(person_id=person.id, **fields)
