@@ -15,7 +15,7 @@ class PlanRepository:
         stmt = (
             select(CashPlan)
             .options(selectinload(CashPlan.lines))
-            .order_by(CashPlan.made_on.desc(), CashPlan.created_at.desc(), CashPlan.id)
+            .order_by(CashPlan.closed_at.is_not(None), CashPlan.made_on.desc(), CashPlan.created_at.desc(), CashPlan.id)
         )
         if open_ is True:
             stmt = stmt.where(CashPlan.closed_at.is_(None))
