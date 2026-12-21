@@ -223,3 +223,126 @@ def test_detail_item_ordering(auth):
     pid = people(auth)[0]["id"]
     titles = [i["title"] for i in auth.get(f"{P}/{pid}").json()["items"]]
     assert titles == ["due-soon", "due-late", "nodue-new", "nodue-old"]
+
+
+# --- repayments ---
+
+
+def repay(c, item_id, amount="5000", paid_on="2026-12-10", **over):
+    return c.post(f"{I}/{item_id}/repayments", json={"amount": amount, "paid_on": paid_on, **over}, headers=h(c))
+
+
+def test_partial_repayment(auth):
+    item = add_item(auth, amount="31000").json()
+    r = repay(auth, item["id"], "5000", note="UPI")
+    assert r.status_code == 201
+    body = r.json()
+    assert (body["amount"], body["repaid"], body["remaining"], body["settled"]) == ("31000.00", "5000.00", "26000.00", False)
+    assert len(body["repayments"]) == 1
+    rep = body["repayments"][0]
+    assert rep["amount"] == "5000.00" and rep["paid_on"] == "2026-12-10" and rep["note"] == "UPI" and rep["id"]
+    p = people(auth)[0]
+    assert p["you_get"] == "26000.00" and p["open_items"] == 1
+
+
+def test_repayments_oldest_first(auth):
+    item = add_item(auth, amount="100").json()
+    repay(auth, item["id"], "10", paid_on="2026-12-12")
+    repay(auth, item["id"], "20", paid_on="2026-12-05")
+    reps = repay(auth, item["id"], "30", paid_on="2026-12-08").json()["repayments"]
+    assert [r["paid_on"] for r in reps] == ["2026-12-05", "2026-12-08", "2026-12-12"]
+
+
+def test_exact_repayment_settles(auth):
+    item = add_item(auth, amount="800", direction="i_owe", person_name="Aman").json()
+    repay(auth, item["id"], "300")
+    body = repay(auth, item["id"], "500").json()
+    assert body["settled"] is True and body["remaining"] == "0.00" and body["repaid"] == "800.00"
+    p = people(auth)[0]
+    assert p["you_give"] == "0.00" and p["open_items"] == 0 and p["net"] == "0.00"
+
+
+def test_overpay_422(auth):
+    item = add_item(auth, amount="1000").json()
+    repay(auth, item["id"], "600")
+    assert repay(auth, item["id"], "400.01").status_code == 422
+    assert repay(auth, item["id"], "400").status_code == 201
+
+
+def test_repay_settled_item_422(auth):
+    item = add_item(auth, amount="100").json()
+    repay(auth, item["id"], "100")
+    assert repay(auth, item["id"], "1").status_code == 422
+
+
+def test_repayment_validation_and_404(auth):
+    item = add_item(auth).json()
+    assert repay(auth, item["id"], "0").status_code == 422
+    assert repay(auth, item["id"], "-1").status_code == 422
+    assert repay(auth, item["id"], "1.005").status_code == 422
+    assert repay(auth, str(uuid.uuid4())).status_code == 404
+
+
+def test_delete_repayment_reopens(auth):
+    item = add_item(auth, amount="100").json()
+    done = repay(auth, item["id"], "100").json()
+    rid = done["repayments"][0]["id"]
+    r = auth.delete(f"/api/ious/repayments/{rid}", headers=h(auth))
+    assert r.status_code == 200
+    body = r.json()
+    assert body["id"] == item["id"] and body["settled"] is False and body["remaining"] == "100.00"
+    assert body["repayments"] == []
+    assert people(auth)[0]["open_items"] == 1
+    assert auth.delete(f"/api/ious/repayments/{rid}", headers=h(auth)).status_code == 404
+
+
+def test_amount_below_repaid_422(auth):
+    item = add_item(auth, amount="1000").json()
+    repay(auth, item["id"], "600")
+    assert auth.patch(f"{I}/{item['id']}", json={"amount": "599.99"}, headers=h(auth)).status_code == 422
+    r = auth.patch(f"{I}/{item['id']}", json={"amount": "600"}, headers=h(auth))
+    assert r.status_code == 200 and r.json()["settled"] is True
+
+
+def test_settled_items_listed_after_open(auth):
+    done = add_item(auth, title="old", happened_on="2026-11-01").json()
+    repay(auth, done["id"], "20000")
+    add_item(auth, title="open")
+    done2 = add_item(auth, title="newer-settled", happened_on="2026-11-20").json()
+    repay(auth, done2["id"], "20000")
+    pid = people(auth)[0]["id"]
+    detail = auth.get(f"{P}/{pid}").json()
+    assert [i["title"] for i in detail["items"]] == ["open", "newer-settled", "old"]
+    assert detail["open_items"] == 1
+
+
+def test_delete_item_removes_repayments(auth):
+    item = add_item(auth).json()
+    rid = repay(auth, item["id"]).json()["repayments"][0]["id"]
+    assert auth.delete(f"{I}/{item['id']}", headers=h(auth)).status_code == 204
+    assert auth.delete(f"/api/ious/repayments/{rid}", headers=h(auth)).status_code == 404
+
+
+def test_delete_person_with_repayments(auth):
+    item = add_item(auth).json()
+    repay(auth, item["id"])
+    assert auth.delete(f"{P}/{item['person_id']}", headers=h(auth)).json() == {"deleted_items": 1}
+
+
+# --- summary ---
+
+
+def test_summary_empty(auth):
+    assert auth.get("/api/ious/summary").json() == {"you_get": "0.00", "you_give": "0.00"}
+
+
+def test_summary_totals_across_people(auth):
+    add_item(auth, "Papa", amount="61000")
+    add_item(auth, "Adi", amount="2400")
+    add_item(auth, "Aman", amount="800", direction="i_owe")
+    add_item(auth, "Aman", amount="2200", direction="i_owe")
+    settled = add_item(auth, "Rohan", amount="999").json()
+    repay(auth, settled["id"], "999")
+    partial = add_item(auth, "Papa", amount="1000").json()
+    repay(auth, partial["id"], "200")  # 800 remains
+    assert auth.get("/api/ious/summary").json() == {"you_get": "64200.00", "you_give": "3000.00"}
