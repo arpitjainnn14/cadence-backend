@@ -73,8 +73,8 @@ def update_person(person_id: uuid.UUID, data: PersonUpdate, repo: Repo) -> Perso
 
 
 @router.delete("/people/{person_id}", response_model=PersonDeleted)
-def delete_person(person_id: uuid.UUID, repo: Repo) -> PersonDeleted:
-    return PersonDeleted(deleted_items=_call(service.delete_person, repo, person_id))
+def delete_person(person_id: uuid.UUID, repo: Repo, pots: Pots) -> PersonDeleted:
+    return PersonDeleted(deleted_items=_call(service.delete_person, repo, pots, person_id))
 
 
 @router.post("/items", status_code=201, response_model=ItemOut)
@@ -88,8 +88,8 @@ def update_item(item_id: uuid.UUID, data: ItemUpdate, repo: Repo, methods: Metho
 
 
 @router.delete("/items/{item_id}", status_code=204)
-def delete_item(item_id: uuid.UUID, repo: Repo) -> Response:
-    _call(service.delete_item, repo, item_id)
+def delete_item(item_id: uuid.UUID, repo: Repo, pots: Pots) -> Response:
+    _call(service.delete_item, repo, pots, item_id)
     return Response(status_code=204)
 
 

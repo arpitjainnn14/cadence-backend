@@ -173,3 +173,36 @@ def test_delete_pot_unlinks_items(auth):
     people = auth.get("/api/ious/people").json()
     got = auth.get(f"/api/ious/people/{people[0]['id']}").json()["items"][0]
     assert got["savings_pot_id"] is None and got["repaid"] == "100.00"
+
+
+# --- deleting an item or a person keeps the pot entries its repayments wrote ---
+
+
+def _papa_repaid_into_pot(c):
+    p = pot(c, opening_balance="64000")
+    item = loan(c, p["id"]).json()
+    assert repay(c, item["id"], "31000", to_pot=True).status_code == 201
+    assert detail(c, p["id"])["balance"] == "95000.00"
+    return p, item
+
+
+def test_delete_person_keeps_pot_entries(auth):
+    p, item = _papa_repaid_into_pot(auth)
+    person_id = item["person_id"]
+    assert auth.delete(f"/api/ious/people/{person_id}", headers=h(auth)).status_code == 200
+    d = detail(auth, p["id"])
+    assert d["balance"] == "95000.00"
+    assert {e["source"] for e in d["entries"]} == {"manual"}
+
+
+def test_delete_item_keeps_pot_entries(auth):
+    p, item = _papa_repaid_into_pot(auth)
+    assert auth.delete(f"{I}/{item['id']}", headers=h(auth)).status_code == 204
+    assert detail(auth, p["id"])["balance"] == "95000.00"
+
+
+def test_delete_single_repayment_still_removes_pot_entry(auth):
+    p, item = _papa_repaid_into_pot(auth)
+    rep_id = auth.get(f"/api/ious/people/{item['person_id']}").json()["items"][0]["repayments"][0]["id"]
+    assert auth.delete(f"/api/ious/repayments/{rep_id}", headers=h(auth)).status_code == 200
+    assert detail(auth, p["id"])["balance"] == "64000.00"

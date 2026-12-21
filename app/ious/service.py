@@ -134,8 +134,11 @@ def update_person(repo: IouRepository, person_id: uuid.UUID, data: PersonUpdate)
     return person_out(person)
 
 
-def delete_person(repo: IouRepository, person_id: uuid.UUID) -> int:
-    return repo.delete_person(get_person(repo, person_id))
+def delete_person(repo: IouRepository, pots: SavingsRepository, person_id: uuid.UUID) -> int:
+    person = get_person(repo, person_id)
+    # repaid money already sits in the pot: keep those entries as manual ones
+    pots.detach_entries_for_repayments([r.id for i in person.items for r in i.repayments])
+    return repo.delete_person(person)
 
 
 # --- items ---
@@ -199,8 +202,10 @@ def update_item(
     return item_out(item)
 
 
-def delete_item(repo: IouRepository, item_id: uuid.UUID) -> None:
-    repo.delete_item(get_item(repo, item_id))
+def delete_item(repo: IouRepository, pots: SavingsRepository, item_id: uuid.UUID) -> None:
+    item = get_item(repo, item_id)
+    pots.detach_entries_for_repayments([r.id for r in item.repayments])
+    repo.delete_item(item)
 
 
 # --- repayments ---

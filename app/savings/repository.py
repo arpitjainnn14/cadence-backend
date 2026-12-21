@@ -2,7 +2,7 @@ import uuid
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session, selectinload
 
 from app.ious.models import IouItem
@@ -94,6 +94,17 @@ class SavingsRepository:
         for entry in self.db.scalars(select(PotEntry).where(PotEntry.iou_repayment_id == repayment_id)):
             self.db.delete(entry)
         self.db.flush()
+
+    def detach_entries_for_repayments(self, repayment_ids: list[uuid.UUID]) -> None:
+        """Keep the pot entries these repayments wrote, as manual entries (used when an item or person is deleted)."""
+        if not repayment_ids:
+            return
+        self.db.execute(
+            update(PotEntry)
+            .where(PotEntry.iou_repayment_id.in_(repayment_ids))
+            .values(iou_repayment_id=None)
+            .execution_options(synchronize_session="fetch")
+        )
 
     # lent out
     def lent_items(self, pot_ids: list[uuid.UUID]) -> list[IouItem]:
