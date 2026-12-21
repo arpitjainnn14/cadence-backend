@@ -157,11 +157,16 @@ def _check_method(methods: PaymentMethodRepository, method_id: uuid.UUID | None)
         raise InvalidIou("Unknown payment method")
 
 
-def _check_pot(pots: SavingsRepository, pot_id: uuid.UUID | None, direction: IouDirection) -> None:
+def _check_pot(
+    pots: SavingsRepository, pot_id: uuid.UUID | None, direction: IouDirection, current: uuid.UUID | None = None
+) -> None:
     if pot_id is None:
         return
-    if pots.get_pot(pot_id) is None:
+    pot = pots.get_pot(pot_id)
+    if pot is None:
         raise InvalidIou("Unknown savings pot")
+    if pot.archived_at is not None and pot_id != current:  # an item already linked keeps its pot
+        raise InvalidIou("That savings pot is archived")
     if direction != IouDirection.they_owe:
         raise InvalidIou("Only an item you are collecting can go to a savings pot")
 
@@ -210,7 +215,12 @@ def update_item(
     item = get_item(repo, item_id)
     changes = data.model_dump(exclude_unset=True)
     _check_method(methods, changes.get("payment_method_id"))
-    _check_pot(pots, changes.get("savings_pot_id", item.savings_pot_id), changes.get("direction", item.direction))
+    _check_pot(
+        pots,
+        changes.get("savings_pot_id", item.savings_pot_id),
+        changes.get("direction", item.direction),
+        current=item.savings_pot_id,
+    )
     if "amount" in changes and changes["amount"] < item.repaid:
         raise InvalidIou("Amount cannot be less than what has already been paid back")
     repo.update_item(item, changes)

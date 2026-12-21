@@ -206,3 +206,19 @@ def test_delete_single_repayment_still_removes_pot_entry(auth):
     rep_id = auth.get(f"/api/ious/people/{item['person_id']}").json()["items"][0]["repayments"][0]["id"]
     assert auth.delete(f"/api/ious/repayments/{rep_id}", headers=h(auth)).status_code == 200
     assert detail(auth, p["id"])["balance"] == "64000.00"
+
+
+def test_archived_pot_cannot_be_newly_linked(auth):
+    p = pot(auth)
+    auth.patch(f"{POTS}/{p['id']}", json={"archived": True}, headers=h(auth))
+    assert loan(auth, p["id"]).status_code == 422
+    item = loan(auth).json()
+    assert auth.patch(f"{I}/{item['id']}", json={"savings_pot_id": p["id"]}, headers=h(auth)).status_code == 422
+
+
+def test_item_already_linked_keeps_pot_after_archive(auth):
+    p = pot(auth)
+    item = loan(auth, p["id"]).json()
+    auth.patch(f"{POTS}/{p['id']}", json={"archived": True}, headers=h(auth))
+    r = auth.patch(f"{I}/{item['id']}", json={"title": "Loan 2"}, headers=h(auth))
+    assert r.status_code == 200 and r.json()["savings_pot_id"] == p["id"]
