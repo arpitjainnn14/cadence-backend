@@ -29,15 +29,17 @@ class SavingsRepository:
 
     def add_pot(self, **fields: object) -> SavingsPot:
         pot = SavingsPot(**fields)
-        self.db.add(pot)
-        self.db.flush()
+        with self.db.begin_nested():  # a unique-name clash rolls back to here and leaves the session usable
+            self.db.add(pot)
+            self.db.flush()
         self.db.refresh(pot)
         return pot
 
     def update_pot(self, pot: SavingsPot, changes: dict[str, object]) -> None:
-        for field, value in changes.items():
-            setattr(pot, field, value)
-        self.db.flush()
+        with self.db.begin_nested():
+            for field, value in changes.items():
+                setattr(pot, field, value)
+            self.db.flush()
 
     def delete_pot(self, pot: SavingsPot) -> int:
         """Delete the pot; its entries cascade. Returns how many entries went."""

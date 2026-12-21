@@ -27,15 +27,17 @@ class IouRepository:
 
     def add_person(self, name: str, note: str | None) -> IouPerson:
         person = IouPerson(name=name, note=note)
-        self.db.add(person)
-        self.db.flush()
+        with self.db.begin_nested():  # a unique-name clash rolls back to here and leaves the session usable
+            self.db.add(person)
+            self.db.flush()
         self.db.refresh(person, ["items"])
         return person
 
     def update_person(self, person: IouPerson, changes: dict[str, object]) -> None:
-        for field, value in changes.items():
-            setattr(person, field, value)
-        self.db.flush()
+        with self.db.begin_nested():
+            for field, value in changes.items():
+                setattr(person, field, value)
+            self.db.flush()
 
     def delete_person(self, person: IouPerson) -> int:
         """Delete the person (items and repayments cascade); returns how many items went."""

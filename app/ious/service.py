@@ -2,6 +2,8 @@ import uuid
 from datetime import date
 from decimal import Decimal
 
+from sqlalchemy.exc import IntegrityError
+
 from app.ious.models import IouItem, IouPerson
 from app.ious.repository import IouRepository
 from app.ious.schemas import (
@@ -120,7 +122,10 @@ def get_person_detail(repo: IouRepository, person_id: uuid.UUID) -> PersonDetail
 def create_person(repo: IouRepository, data: PersonCreate) -> PersonOut:
     if repo.find_person_by_name(data.name) is not None:
         raise DuplicatePerson
-    return person_out(repo.add_person(data.name, data.note))
+    try:
+        return person_out(repo.add_person(data.name, data.note))
+    except IntegrityError:  # a double submit won the race on the unique name
+        raise DuplicatePerson from None
 
 
 def update_person(repo: IouRepository, person_id: uuid.UUID, data: PersonUpdate) -> PersonOut:
@@ -130,7 +135,10 @@ def update_person(repo: IouRepository, person_id: uuid.UUID, data: PersonUpdate)
         clash = repo.find_person_by_name(changes["name"])
         if clash is not None and clash.id != person.id:
             raise DuplicatePerson
-    repo.update_person(person, changes)
+    try:
+        repo.update_person(person, changes)
+    except IntegrityError:
+        raise DuplicatePerson from None
     return person_out(person)
 
 
@@ -167,7 +175,14 @@ def create_item(
         person = get_person(repo, data.person_id)
     else:
         assert data.person_name is not None
-        person = repo.find_person_by_name(data.person_name) or repo.add_person(data.person_name, None)
+        person = repo.find_person_by_name(data.person_name)
+        if person is None:
+            try:
+                person = repo.add_person(data.person_name, None)
+            except IntegrityError:  # a double submit created them first: use that person
+                person = repo.find_person_by_name(data.person_name)
+                if person is None:
+                    raise
     item = repo.add_item(
         person,
         direction=data.direction,

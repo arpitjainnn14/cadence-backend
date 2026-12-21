@@ -258,3 +258,12 @@ def test_opening_balance_dated_ist_today(auth, monkeypatch):
     monkeypatch.setattr("app.savings.service.today_ist", lambda: date(2026, 12, 22))
     p = make_pot(auth, opening_balance="500")
     assert auth.get(f"/api/savings/pots/{p['id']}").json()["entries"][0]["happened_on"] == "2026-12-22"
+
+
+def test_pot_name_race_409(auth, monkeypatch):
+    make_pot(auth, "Emergency fund")
+    other = make_pot(auth, "Trip")
+    monkeypatch.setattr("app.savings.repository.SavingsRepository.find_pot_by_name", lambda self, name: None)
+    assert auth.post("/api/savings/pots", json={"name": "emergency FUND"}, headers=csrf_headers(auth)).status_code == 409
+    r = auth.patch(f"/api/savings/pots/{other['id']}", json={"name": "EMERGENCY fund"}, headers=csrf_headers(auth))
+    assert r.status_code == 409

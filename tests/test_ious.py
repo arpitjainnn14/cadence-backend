@@ -346,3 +346,38 @@ def test_summary_totals_across_people(auth):
     partial = add_item(auth, "Papa", amount="1000").json()
     repay(auth, partial["id"], "200")  # 800 remains
     assert auth.get("/api/ious/summary").json() == {"you_get": "64200.00", "you_give": "3000.00"}
+
+
+# --- a name clash that slips past the pre-check (double submit) is a 409, not a 500 ---
+
+
+def test_create_person_race_409(auth, monkeypatch):
+    assert auth.post(P, json={"name": "Papa"}, headers=h(auth)).status_code == 201
+    monkeypatch.setattr("app.ious.repository.IouRepository.find_person_by_name", lambda self, name: None)
+    assert auth.post(P, json={"name": "papa"}, headers=h(auth)).status_code == 409
+    monkeypatch.undo()
+    assert len(people(auth)) == 1  # the session still works
+
+
+def test_update_person_race_409(auth, monkeypatch):
+    auth.post(P, json={"name": "Papa"}, headers=h(auth))
+    b = auth.post(P, json={"name": "Aman"}, headers=h(auth)).json()
+    monkeypatch.setattr("app.ious.repository.IouRepository.find_person_by_name", lambda self, name: None)
+    assert auth.patch(f"{P}/{b['id']}", json={"name": "PAPA"}, headers=h(auth)).status_code == 409
+
+
+def test_create_item_by_name_race_reuses_person(auth, monkeypatch):
+    from app.ious.repository import IouRepository
+
+    auth.post(P, json={"name": "Papa"}, headers=h(auth))
+    real = IouRepository.find_person_by_name
+    calls = []
+
+    def flaky(self, name):
+        calls.append(name)
+        return None if len(calls) == 1 else real(self, name)
+
+    monkeypatch.setattr(IouRepository, "find_person_by_name", flaky)
+    assert add_item(auth, "papa").status_code == 201
+    monkeypatch.undo()
+    assert len(people(auth)) == 1

@@ -2,6 +2,8 @@ import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
 
+from sqlalchemy.exc import IntegrityError
+
 from app.savings.models import PotEntry, SavingsPot
 from app.savings.repository import SavingsRepository
 from app.shared.billing import today_ist
@@ -107,7 +109,10 @@ def get_pot_detail(repo: SavingsRepository, pot_id: uuid.UUID) -> PotDetailOut:
 def create_pot(repo: SavingsRepository, data: PotCreate) -> PotOut:
     if repo.find_pot_by_name(data.name) is not None:
         raise DuplicatePot
-    pot = repo.add_pot(name=data.name, place=data.place, color=data.color, target=data.target, note=data.note)
+    try:
+        pot = repo.add_pot(name=data.name, place=data.place, color=data.color, target=data.target, note=data.note)
+    except IntegrityError:  # a double submit won the race on the unique name
+        raise DuplicatePot from None
     if data.opening_balance:
         repo.add_entry(pot.id, data.opening_balance, today_ist(), "Opening balance")
     return pots_out(repo, [pot])[0]
@@ -123,7 +128,10 @@ def update_pot(repo: SavingsRepository, pot_id: uuid.UUID, data: PotUpdate) -> P
     if "archived" in changes:
         archived = changes.pop("archived")
         changes["archived_at"] = (pot.archived_at or datetime.now(UTC)) if archived else None
-    repo.update_pot(pot, changes)
+    try:
+        repo.update_pot(pot, changes)
+    except IntegrityError:
+        raise DuplicatePot from None
     return pots_out(repo, [pot])[0]
 
 
