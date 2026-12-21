@@ -5,11 +5,13 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Response
 
 from app.auth.deps import current_user
 from app.core.config import Settings, get_settings
+from app.ious.deps import get_iou_repo
+from app.ious.repository import IouRepository
 from app.payment_methods.deps import get_payment_method_repo
 from app.payment_methods.repository import PaymentMethodRepository
 from app.reminders import service
-from app.reminders.deps import get_push_repo, get_push_sender, get_reminder_log_repo
-from app.reminders.repository import PushSubscriptionRepository, ReminderLogRepository
+from app.reminders.deps import get_iou_reminder_log_repo, get_push_repo, get_push_sender, get_reminder_log_repo
+from app.reminders.repository import IouReminderLogRepository, PushSubscriptionRepository, ReminderLogRepository
 from app.reminders.schemas import (
     PublicKeyOut,
     PushResult,
@@ -75,7 +77,11 @@ def run_reminders(
     push_repo: PushRepo,
     reminder_log: Annotated[ReminderLogRepository, Depends(get_reminder_log_repo)],
     payment_methods: Annotated[PaymentMethodRepository, Depends(get_payment_method_repo)],
+    ious: Annotated[IouRepository, Depends(get_iou_repo)],
+    iou_log: Annotated[IouReminderLogRepository, Depends(get_iou_reminder_log_repo)],
     sender: Sender,
 ) -> dict[str, int]:
     """Called by the scheduler; authenticated by shared secret, not by user cookie."""
-    return service.run_reminders(subs, push_repo, reminder_log, payment_methods, today_ist(), sender)
+    return service.run_reminders(
+        subs, push_repo, reminder_log, payment_methods, today_ist(), sender, ious=ious, iou_log=iou_log
+    )

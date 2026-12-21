@@ -1,4 +1,4 @@
-"""IOUs: people, items and repayments
+"""IOUs: people, items, repayments and due-date reminder log
 
 Revision ID: 0006
 Revises: 0005
@@ -62,9 +62,20 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint('id'),
     )
     op.create_index('ix_iou_repayments_item_id', 'iou_repayments', ['item_id'])
+    op.create_table(
+        'iou_reminder_log',
+        sa.Column('id', sa.Uuid(), nullable=False),
+        sa.Column('item_id', sa.Uuid(), nullable=False),
+        sa.Column('due_on', sa.Date(), nullable=False),
+        sa.Column('sent_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+        sa.ForeignKeyConstraint(['item_id'], ['iou_items.id'], ondelete='CASCADE'),
+        sa.PrimaryKeyConstraint('id'),
+        sa.UniqueConstraint('item_id', 'due_on', name='uq_iou_reminder_log_item_due'),
+    )
 
 
 def downgrade() -> None:
+    op.drop_table('iou_reminder_log')
     op.drop_table('iou_repayments')
     op.drop_table('iou_items')
     op.drop_table('iou_people')

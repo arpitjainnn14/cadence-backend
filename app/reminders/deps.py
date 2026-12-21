@@ -7,7 +7,7 @@ from pywebpush import webpush
 from app.core.config import Settings, get_settings
 from app.core.db import DbSession
 from app.reminders.models import PushSubscription
-from app.reminders.repository import PushSubscriptionRepository, ReminderLogRepository
+from app.reminders.repository import IouReminderLogRepository, PushSubscriptionRepository, ReminderLogRepository
 from app.reminders.service import Sender
 
 PUSH_TTL_SECONDS = 86400  # 24 h: lets APNs/FCM hold the message while the phone is unreachable
@@ -19,6 +19,10 @@ def get_push_repo(db: DbSession) -> PushSubscriptionRepository:
 
 def get_reminder_log_repo(db: DbSession) -> ReminderLogRepository:
     return ReminderLogRepository(db)
+
+
+def get_iou_reminder_log_repo(db: DbSession) -> IouReminderLogRepository:
+    return IouReminderLogRepository(db)
 
 
 def get_push_sender(settings: Annotated[Settings, Depends(get_settings)]) -> Sender:

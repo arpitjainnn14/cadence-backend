@@ -5,11 +5,13 @@ from urllib.parse import urlparse
 
 from pywebpush import WebPushException
 
+from app.ious.models import IouItem
+from app.ious.repository import IouRepository
 from app.payment_methods.repository import PaymentMethodRepository
 from app.reminders.models import PushSubscription
-from app.reminders.repository import PushSubscriptionRepository, ReminderLogRepository
+from app.reminders.repository import IouReminderLogRepository, PushSubscriptionRepository, ReminderLogRepository
 from app.shared.billing import next_renewal
-from app.shared.enums import Currency, SubscriptionStatus
+from app.shared.enums import Currency, IouDirection, SubscriptionStatus
 from app.shared.money import format_inr, format_usd
 from app.subscriptions.models import Subscription
 from app.subscriptions.repository import SubscriptionRepository
@@ -60,6 +62,16 @@ def _body(sub: Subscription, method_name: str | None) -> str:
     return f"{sub.merchant_name} renews in {REMINDER_DAYS} days · {amount} · {method_name or 'no card'}"
 
 
+def _iou_payload(item: IouItem) -> dict:
+    name = item.person.name
+    amount = format_inr(item.remaining)
+    if item.direction == IouDirection.they_owe:
+        body = f"{name}'s {amount} is due back today"
+    else:
+        body = f"Pay {name} {amount} today"
+    return {"title": name, "body": body, "url": "/ious"}
+
+
 def run_reminders(
     subs: SubscriptionRepository,
     push_repo: PushSubscriptionRepository,
@@ -67,6 +79,8 @@ def run_reminders(
     payment_methods: PaymentMethodRepository,
     today: date,
     sender: Sender,
+    ious: IouRepository | None = None,
+    iou_log: IouReminderLogRepository | None = None,
 ) -> dict[str, int]:
     """Remind about active subscriptions renewing exactly 2 days from `today`.
 
@@ -74,6 +88,7 @@ def run_reminders(
     reminder log before sending, so concurrent runs cannot both send it. The claim is kept only if at least one
     delivery succeeded, so a success is never resent. If no delivery succeeded (every send failed, the endpoints
     were gone, or there are no push subscriptions) the claim is released and the next run that day retries it.
+    Open IOU items due `today` are reminded the same way (own log, same claim/release rules).
     If the request raises mid-run, the claims roll back but sends already made stay sent, so a same-day re-run
     may duplicate.
     """
@@ -93,4 +108,14 @@ def run_reminders(
         removed += r
         if s == 0:
             reminder_log.release(sub.id, target)
+    if ious is not None and iou_log is not None:
+        for item in ious.open_items_due_on(today):
+            if item.settled or not iou_log.claim(item.id, today):
+                continue
+            due += 1
+            s, r = send_to_all(push_repo, sender, _iou_payload(item), targets)
+            sent += s
+            removed += r
+            if s == 0:
+                iou_log.release(item.id, today)
     return {"due": due, "sent": sent, "removed": removed}

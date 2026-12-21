@@ -5,6 +5,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from app.ious.models import IouReminderLog
 from app.reminders.models import PushSubscription, ReminderLog
 
 
@@ -61,4 +62,25 @@ class ReminderLogRepository:
             delete(ReminderLog).where(
                 ReminderLog.subscription_id == subscription_id, ReminderLog.renewal_date == renewal_date
             )
+        )
+
+
+class IouReminderLogRepository:
+    def __init__(self, db: Session) -> None:
+        self.db = db
+
+    def claim(self, item_id: uuid.UUID, due_on: dt.date) -> bool:
+        """Record that this item's due date is being reminded. False if it was already claimed."""
+        stmt = (
+            insert(IouReminderLog)
+            .values(id=uuid.uuid4(), item_id=item_id, due_on=due_on)
+            .on_conflict_do_nothing(index_elements=["item_id", "due_on"])
+            .returning(IouReminderLog.id)
+        )
+        return self.db.execute(stmt).scalar_one_or_none() is not None
+
+    def release(self, item_id: uuid.UUID, due_on: dt.date) -> None:
+        """Delete this claim so a later run can retry it; a no-op when there is none."""
+        self.db.execute(
+            delete(IouReminderLog).where(IouReminderLog.item_id == item_id, IouReminderLog.due_on == due_on)
         )
