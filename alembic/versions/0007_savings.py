@@ -39,12 +39,20 @@ def upgrade() -> None:
         sa.Column('amount', sa.Numeric(12, 2), nullable=False),
         sa.Column('happened_on', sa.Date(), nullable=False),
         sa.Column('note', sa.String(), nullable=True),
+        sa.Column('iou_repayment_id', sa.Uuid(), nullable=True),
         sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
         sa.CheckConstraint('amount <> 0', name='ck_pot_entries_amount_nonzero'),
         sa.ForeignKeyConstraint(['pot_id'], ['savings_pots.id'], ondelete='CASCADE'),
+        sa.ForeignKeyConstraint(['iou_repayment_id'], ['iou_repayments.id'], ondelete='CASCADE'),
         sa.PrimaryKeyConstraint('id'),
+        sa.UniqueConstraint('iou_repayment_id'),
     )
     op.create_index('ix_pot_entries_pot_id', 'pot_entries', ['pot_id'])
+    op.add_column('iou_items', sa.Column('savings_pot_id', sa.Uuid(), nullable=True))
+    op.create_foreign_key(
+        'fk_iou_items_savings_pot_id', 'iou_items', 'savings_pots', ['savings_pot_id'], ['id'], ondelete='SET NULL'
+    )
+    op.create_index('ix_iou_items_savings_pot_id', 'iou_items', ['savings_pot_id'])
     op.add_column('payment_methods', sa.Column('balance', sa.Numeric(12, 2), nullable=True))
     op.create_check_constraint(
         'ck_payment_methods_balance_gift_card', 'payment_methods', "balance IS NULL OR type = 'gift_card'"
@@ -52,6 +60,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.drop_index('ix_iou_items_savings_pot_id', table_name='iou_items')
+    op.drop_constraint('fk_iou_items_savings_pot_id', 'iou_items', type_='foreignkey')
+    op.drop_column('iou_items', 'savings_pot_id')
     op.drop_constraint('ck_payment_methods_balance_gift_card', 'payment_methods', type_='check')
     op.drop_column('payment_methods', 'balance')
     op.drop_table('pot_entries')

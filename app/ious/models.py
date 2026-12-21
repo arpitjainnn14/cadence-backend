@@ -37,6 +37,9 @@ class IouItem(Base):
     due_on: Mapped[date | None] = mapped_column(Date, index=True)
     payment_method_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("payment_methods.id", ondelete="SET NULL"))
     destination: Mapped[str | None] = mapped_column(String)
+    savings_pot_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("savings_pots.id", ondelete="SET NULL"), index=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     person: Mapped[IouPerson] = relationship(back_populates="items")

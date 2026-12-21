@@ -39,7 +39,14 @@ class EntryLocked(Exception):
 
 
 def _lent(repo: SavingsRepository, pot_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[LentItemOut]]:
-    return {}
+    out: dict[uuid.UUID, list[LentItemOut]] = {}
+    for item in repo.lent_items(pot_ids):
+        if item.settled:
+            continue
+        out.setdefault(item.savings_pot_id, []).append(
+            LentItemOut(iou_item_id=item.id, person_name=item.person.name, title=item.title, remaining=item.remaining)
+        )
+    return out
 
 
 def _pot_fields(pot: SavingsPot, balance: Decimal, lent: list[LentItemOut]) -> dict:

@@ -3,8 +3,10 @@ from datetime import date
 from decimal import Decimal
 
 from sqlalchemy import delete, func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
+from app.ious.models import IouItem
+from app.shared.enums import IouDirection
 from app.savings.models import PotEntry, SavingsPot
 
 
@@ -66,8 +68,17 @@ class SavingsRepository:
     def get_entry(self, entry_id: uuid.UUID) -> PotEntry | None:
         return self.db.get(PotEntry, entry_id)
 
-    def add_entry(self, pot_id: uuid.UUID, amount: Decimal, happened_on: date, note: str | None) -> PotEntry:
-        entry = PotEntry(pot_id=pot_id, amount=amount, happened_on=happened_on, note=note)
+    def add_entry(
+        self,
+        pot_id: uuid.UUID,
+        amount: Decimal,
+        happened_on: date,
+        note: str | None,
+        iou_repayment_id: uuid.UUID | None = None,
+    ) -> PotEntry:
+        entry = PotEntry(
+            pot_id=pot_id, amount=amount, happened_on=happened_on, note=note, iou_repayment_id=iou_repayment_id
+        )
         self.db.add(entry)
         self.db.flush()
         return entry
@@ -75,3 +86,23 @@ class SavingsRepository:
     def delete_entry(self, entry: PotEntry) -> None:
         self.db.delete(entry)
         self.db.flush()
+
+    def delete_entries_for_repayment(self, repayment_id: uuid.UUID) -> None:
+        """Remove the pot entry an IOU repayment wrote (the database also cascades; this keeps the session in step)."""
+        for entry in self.db.scalars(select(PotEntry).where(PotEntry.iou_repayment_id == repayment_id)):
+            self.db.delete(entry)
+        self.db.flush()
+
+    # lent out
+    def lent_items(self, pot_ids: list[uuid.UUID]) -> list[IouItem]:
+        """Open 'they owe' IOU items linked to these pots (callers drop the settled ones), oldest first."""
+        if not pot_ids:
+            return []
+        return list(
+            self.db.scalars(
+                select(IouItem)
+                .options(selectinload(IouItem.repayments), selectinload(IouItem.person))
+                .where(IouItem.savings_pot_id.in_(pot_ids), IouItem.direction == IouDirection.they_owe)
+                .order_by(IouItem.happened_on, IouItem.created_at, IouItem.id)
+            )
+        )

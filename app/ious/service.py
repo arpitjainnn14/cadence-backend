@@ -17,6 +17,7 @@ from app.ious.schemas import (
     SummaryOut,
 )
 from app.payment_methods.repository import PaymentMethodRepository
+from app.savings.repository import SavingsRepository
 from app.shared.enums import IouDirection
 
 ZERO = Decimal("0.00")
@@ -59,6 +60,7 @@ def item_out(item: IouItem) -> ItemOut:
         due_on=item.due_on,
         payment_method_id=item.payment_method_id,
         destination=item.destination,
+        savings_pot_id=item.savings_pot_id,
         repayments=[RepaymentOut(id=r.id, amount=r.amount, paid_on=r.paid_on, note=r.note) for r in item.repayments],
     )
 
@@ -144,8 +146,20 @@ def _check_method(methods: PaymentMethodRepository, method_id: uuid.UUID | None)
         raise InvalidIou("Unknown payment method")
 
 
-def create_item(repo: IouRepository, methods: PaymentMethodRepository, data: ItemCreate) -> ItemOut:
+def _check_pot(pots: SavingsRepository, pot_id: uuid.UUID | None, direction: IouDirection) -> None:
+    if pot_id is None:
+        return
+    if pots.get_pot(pot_id) is None:
+        raise InvalidIou("Unknown savings pot")
+    if direction != IouDirection.they_owe:
+        raise InvalidIou("Only money you get back can go to a savings pot")
+
+
+def create_item(
+    repo: IouRepository, methods: PaymentMethodRepository, pots: SavingsRepository, data: ItemCreate
+) -> ItemOut:
     _check_method(methods, data.payment_method_id)
+    _check_pot(pots, data.savings_pot_id, data.direction)
     if data.person_id is not None:
         person = get_person(repo, data.person_id)
     else:
@@ -160,6 +174,7 @@ def create_item(repo: IouRepository, methods: PaymentMethodRepository, data: Ite
         due_on=data.due_on,
         payment_method_id=data.payment_method_id,
         destination=data.destination,
+        savings_pot_id=data.savings_pot_id,
     )
     return item_out(item)
 
@@ -171,10 +186,13 @@ def get_item(repo: IouRepository, item_id: uuid.UUID) -> IouItem:
     return item
 
 
-def update_item(repo: IouRepository, methods: PaymentMethodRepository, item_id: uuid.UUID, data: ItemUpdate) -> ItemOut:
+def update_item(
+    repo: IouRepository, methods: PaymentMethodRepository, pots: SavingsRepository, item_id: uuid.UUID, data: ItemUpdate
+) -> ItemOut:
     item = get_item(repo, item_id)
     changes = data.model_dump(exclude_unset=True)
     _check_method(methods, changes.get("payment_method_id"))
+    _check_pot(pots, changes.get("savings_pot_id", item.savings_pot_id), changes.get("direction", item.direction))
     if "amount" in changes and changes["amount"] < item.repaid:
         raise InvalidIou("Amount cannot be less than what has already been paid back")
     repo.update_item(item, changes)
@@ -188,20 +206,26 @@ def delete_item(repo: IouRepository, item_id: uuid.UUID) -> None:
 # --- repayments ---
 
 
-def add_repayment(repo: IouRepository, item_id: uuid.UUID, data: RepaymentCreate) -> ItemOut:
+def add_repayment(
+    repo: IouRepository, pots: SavingsRepository, item_id: uuid.UUID, data: RepaymentCreate
+) -> ItemOut:
     item = get_item(repo, item_id)
     if item.settled:
         raise InvalidIou("This item is already settled")
     if data.amount > item.remaining:
         raise InvalidIou("Repayment is more than what remains")
-    repo.add_repayment(item, data.amount, data.paid_on, data.note)
+    repayment = repo.add_repayment(item, data.amount, data.paid_on, data.note)
+    if data.to_pot and item.savings_pot_id is not None:  # same unit of work: both rows commit or neither does
+        note = f"{item.person.name} paid back · {item.title}"[:200]
+        pots.add_entry(item.savings_pot_id, data.amount, data.paid_on, note, iou_repayment_id=repayment.id)
     return item_out(item)
 
 
-def delete_repayment(repo: IouRepository, repayment_id: uuid.UUID) -> ItemOut:
+def delete_repayment(repo: IouRepository, pots: SavingsRepository, repayment_id: uuid.UUID) -> ItemOut:
     repayment = repo.get_repayment(repayment_id)
     if repayment is None:
         raise RepaymentNotFound
+    pots.delete_entries_for_repayment(repayment.id)
     return item_out(repo.delete_repayment(repayment))
 
 

@@ -21,11 +21,14 @@ from app.ious.schemas import (
 )
 from app.payment_methods.deps import get_payment_method_repo
 from app.payment_methods.repository import PaymentMethodRepository
+from app.savings.deps import get_savings_repo
+from app.savings.repository import SavingsRepository
 
 router = APIRouter(prefix="/api/ious", tags=["ious"], dependencies=[Depends(current_user)])
 
 Repo = Annotated[IouRepository, Depends(get_iou_repo)]
 Methods = Annotated[PaymentMethodRepository, Depends(get_payment_method_repo)]
+Pots = Annotated[SavingsRepository, Depends(get_savings_repo)]
 
 
 def _call(fn, *args):
@@ -75,13 +78,13 @@ def delete_person(person_id: uuid.UUID, repo: Repo) -> PersonDeleted:
 
 
 @router.post("/items", status_code=201, response_model=ItemOut)
-def create_item(data: ItemCreate, repo: Repo, methods: Methods) -> ItemOut:
-    return _call(service.create_item, repo, methods, data)
+def create_item(data: ItemCreate, repo: Repo, methods: Methods, pots: Pots) -> ItemOut:
+    return _call(service.create_item, repo, methods, pots, data)
 
 
 @router.patch("/items/{item_id}", response_model=ItemOut)
-def update_item(item_id: uuid.UUID, data: ItemUpdate, repo: Repo, methods: Methods) -> ItemOut:
-    return _call(service.update_item, repo, methods, item_id, data)
+def update_item(item_id: uuid.UUID, data: ItemUpdate, repo: Repo, methods: Methods, pots: Pots) -> ItemOut:
+    return _call(service.update_item, repo, methods, pots, item_id, data)
 
 
 @router.delete("/items/{item_id}", status_code=204)
@@ -91,10 +94,10 @@ def delete_item(item_id: uuid.UUID, repo: Repo) -> Response:
 
 
 @router.post("/items/{item_id}/repayments", status_code=201, response_model=ItemOut)
-def add_repayment(item_id: uuid.UUID, data: RepaymentCreate, repo: Repo) -> ItemOut:
-    return _call(service.add_repayment, repo, item_id, data)
+def add_repayment(item_id: uuid.UUID, data: RepaymentCreate, repo: Repo, pots: Pots) -> ItemOut:
+    return _call(service.add_repayment, repo, pots, item_id, data)
 
 
 @router.delete("/repayments/{repayment_id}", response_model=ItemOut)
-def delete_repayment(repayment_id: uuid.UUID, repo: Repo) -> ItemOut:
-    return _call(service.delete_repayment, repo, repayment_id)
+def delete_repayment(repayment_id: uuid.UUID, repo: Repo, pots: Pots) -> ItemOut:
+    return _call(service.delete_repayment, repo, pots, repayment_id)

@@ -51,6 +51,7 @@ class ItemCreate(BaseModel):
     due_on: date | None = None
     payment_method_id: uuid.UUID | None = None
     destination: Destination | None = None
+    savings_pot_id: uuid.UUID | None = None
 
     _blank = field_validator("destination", mode="before")(_blank_to_none)
 
@@ -69,6 +70,7 @@ class ItemUpdate(BaseModel):
     due_on: date | None = None
     payment_method_id: uuid.UUID | None = None
     destination: Destination | None = None
+    savings_pot_id: uuid.UUID | None = None
 
     _blank = field_validator("destination", mode="before")(_blank_to_none)
 
@@ -84,6 +86,7 @@ class RepaymentCreate(BaseModel):
     amount: Money
     paid_on: date
     note: Note | None = None
+    to_pot: bool = True
 
     _blank = field_validator("note", mode="before")(_blank_to_none)
 
@@ -108,6 +111,7 @@ class ItemOut(BaseModel):
     due_on: date | None
     payment_method_id: uuid.UUID | None
     destination: str | None
+    savings_pot_id: uuid.UUID | None
     repayments: list[RepaymentOut]
 
 
