@@ -85,3 +85,33 @@ def test_billing_anchor_migration_backfills_and_downgrades():
     finally:
         command.upgrade(alembic_config(TEST_DATABASE_URL), "head")  # leave the shared schema at head
         eng.dispose()
+
+
+def test_gift_card_migration_unhides_and_allows_gift_card():
+    from sqlalchemy import text
+
+    eng = create_engine(TEST_DATABASE_URL)
+    try:
+        reset_schema(eng)
+        cfg = alembic_config(TEST_DATABASE_URL)
+        command.upgrade(cfg, "0004")
+        with eng.begin() as conn:
+            conn.execute(text(
+                "INSERT INTO payment_methods (id, type, name, is_active) "
+                "VALUES (gen_random_uuid(), 'other', 'Cash', false)"
+            ))
+        command.upgrade(cfg, "head")
+        with eng.begin() as conn:
+            assert conn.execute(text("SELECT is_active FROM payment_methods")).scalar_one() is True
+            conn.execute(text(
+                "INSERT INTO payment_methods (id, type, name, is_active) "
+                "VALUES (gen_random_uuid(), 'gift_card', 'Apple Gift Card', true)"
+            ))
+        command.downgrade(cfg, "0004")  # gift cards fall back to 'other'
+        with eng.begin() as conn:
+            types = {r[0] for r in conn.execute(text("SELECT type FROM payment_methods"))}
+            assert types == {"other"}
+            conn.execute(text("DELETE FROM payment_methods"))  # the shared schema must not keep these rows
+    finally:
+        command.upgrade(alembic_config(TEST_DATABASE_URL), "head")  # leave the shared schema at head
+        eng.dispose()

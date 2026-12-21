@@ -23,6 +23,7 @@ class PaymentMethodType(StrEnum):
     credit_card = "credit_card"
     upi = "upi"
     other = "other"
+    gift_card = "gift_card"
 
 
 class CardNetwork(StrEnum):

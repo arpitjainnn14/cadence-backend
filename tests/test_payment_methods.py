@@ -37,11 +37,12 @@ def test_repo_list_orders_and_filters(db):
     repo.add(PaymentMethodType.upi, "Paytm", "UPI", None)
     repo.add(PaymentMethodType.credit_card, "SBI", "Elite", CardNetwork.visa)
     repo.add(PaymentMethodType.credit_card, "HDFC", "Regalia", CardNetwork.visa)
+    repo.add(PaymentMethodType.gift_card, None, "Apple Gift Card", None)
     repo.add(PaymentMethodType.credit_card, None, "Zeta", CardNetwork.rupay)
     off = repo.add(PaymentMethodType.credit_card, "AXIS", "Old", CardNetwork.visa)
     off.is_active = False
-    assert [m.name for m in repo.list(include_inactive=False)] == ["Regalia", "Elite", "Zeta", "UPI", "Cash"]
-    assert len(repo.list(include_inactive=True)) == 6
+    assert [m.name for m in repo.list(include_inactive=False)] == ["Regalia", "Elite", "Zeta", "UPI", "Apple Gift Card", "Cash"]
+    assert len(repo.list(include_inactive=True)) == 7
     assert repo.get(off.id) is off
     assert repo.get(uuid.uuid4()) is None
 
@@ -238,3 +239,40 @@ def test_color_stored_lowercase_on_create_and_patch(auth):
     assert pm["color"] == "#1a2b3c"
     r = auth.patch(f"{URL}/{pm['id']}", json={"color": "#ABCDEF"}, headers=csrf_headers(auth))
     assert r.json()["color"] == "#abcdef"
+
+
+# --- gift cards and removal ---
+
+
+def test_create_gift_card(auth):
+    r = create(auth, type="gift_card", bank=None, name="Apple Gift Card", network=None)
+    assert r.status_code == 201 and r.json()["type"] == "gift_card"
+
+
+def test_gift_card_rejects_network(auth):
+    assert create(auth, type="gift_card", bank=None, name="Apple Gift Card", network="visa").status_code == 422
+
+
+def test_delete_unlinks_subscriptions(auth, db):
+    pm = create(auth).json()
+    from tests.test_subscriptions import create as create_sub
+
+    for name in ("Spotify", "Netflix"):
+        assert create_sub(auth, merchant_name=name, payment_method_id=pm["id"]).status_code == 201
+    r = auth.delete(f"{URL}/{pm['id']}", headers=csrf_headers(auth))
+    assert r.status_code == 200
+    assert r.json() == {"unlinked_subscriptions": ["Netflix", "Spotify"]}
+    subs = auth.get("/api/subscriptions").json()
+    assert {s["merchant_name"] for s in subs} >= {"Netflix", "Spotify"}
+    assert all(s["payment_method_id"] is None for s in subs)
+    assert pm["id"] not in [m["id"] for m in auth.get(f"{URL}?include_inactive=true").json()]
+
+
+def test_delete_not_found(auth):
+    pm = create(auth).json()
+    assert auth.delete(f"{URL}/{pm['id']}", headers=csrf_headers(auth)).status_code == 200
+    assert auth.delete(f"{URL}/{pm['id']}", headers=csrf_headers(auth)).status_code == 404
+
+
+def test_delete_requires_auth(client):
+    assert client.delete(f"{URL}/{uuid.uuid4()}", headers=csrf_headers(client)).status_code == 401

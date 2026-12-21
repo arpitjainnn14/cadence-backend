@@ -69,8 +69,12 @@ class PaymentMethodOut(BaseModel):
     is_active: bool
 
 
+class PaymentMethodDeleted(BaseModel):
+    unlinked_subscriptions: list[str]
+
+
 def check_network(type: PaymentMethodType, network: CardNetwork | None) -> None:
-    """Credit cards need a network; upi/other must not have one."""
+    """Credit cards need a network; upi/gift_card/other must not have one."""
     if type == PaymentMethodType.credit_card and network is None:
         raise ValueError("credit_card requires a network")
     if type != PaymentMethodType.credit_card and network is not None:

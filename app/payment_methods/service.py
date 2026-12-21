@@ -77,6 +77,11 @@ def update_method(repo: PaymentMethodRepository, method_id: uuid.UUID, data: Pay
     return method
 
 
+def delete_method(repo: PaymentMethodRepository, method_id: uuid.UUID) -> list[str]:
+    """Delete the method; returns the names of the subscriptions left with no payment method."""
+    return repo.delete(get_method(repo, method_id))
+
+
 def replace_image(repo: PaymentMethodRepository, method_id: uuid.UUID, image: tuple[bytes, str]) -> PaymentMethod:
     """Replace the card art."""
     method = get_method(repo, method_id)

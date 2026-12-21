@@ -209,6 +209,19 @@ def test_insights_by_payment_method(auth, db):
     assert len(groups[1]["subscription_ids"]) == 2
 
 
+def test_insights_after_delete(auth, db):
+    card = PaymentMethodRepository(db).add(PaymentMethodType.credit_card, "HDFC", "Regalia", None)
+    db.commit()
+    add(db, "A", "500", pm=card.id)
+    r = auth.delete(f"/api/payment-methods/{card.id}", headers=csrf_headers(auth))
+    assert r.status_code == 200 and r.json() == {"unlinked_subscriptions": ["A"]}
+    ins = get(auth, "/api/insights")
+    assert [(g["payment_method_id"], g["name"], g["amount"]) for g in ins["by_payment_method"]] == [
+        (None, "Unassigned", "500.00")
+    ]
+    assert auth.get("/api/subscriptions").status_code == 200
+
+
 def test_insights_most_expensive_top_10_by_yearly(auth, db):
     for i in range(12):
         add(db, f"S{i:02d}", str(100 + i))
