@@ -125,6 +125,18 @@ def _resolve(r: Repos, line: LineIn) -> dict:
     return fields
 
 
+def _orphaned(old: CashPlanLine, line: LineIn) -> bool:
+    """An existing card/pot/iou line whose target is gone and that the client sends back without a ref."""
+    return (
+        line.kind == old.kind
+        and old.kind != "other"
+        and line.ref_id is None
+        and old.payment_method_id is None
+        and old.pot_id is None
+        and old.iou_item_id is None
+    )
+
+
 def _same_target(existing: CashPlanLine, fields: dict) -> bool:
     return (
         existing.kind == fields["kind"]
@@ -193,7 +205,14 @@ def replace_lines(r: Repos, plan_id: uuid.UUID, lines: list[LineIn]) -> PlanOut:
     prepared: list[tuple[CashPlanLine | None, dict]] = []
     for ln in lines:
         old = existing.get(ln.id) if ln.id is not None else None
-        fields = _resolve(r, ln)
+        if old is not None and _orphaned(old, ln):
+            # its card/pot/item was deleted: keep the snapshot label and the empty link
+            fields = {
+                "kind": old.kind, "amount": ln.amount, "payment_method_id": None, "pot_id": None,
+                "iou_item_id": None, "label": (ln.label or old.label)[:60],
+            }
+        else:
+            fields = _resolve(r, ln)
         if old is not None:
             if ln.label is None:
                 fields["label"] = old.label  # keep the snapshot

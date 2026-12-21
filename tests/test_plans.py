@@ -348,3 +348,23 @@ def test_plan_defaults_use_ist_today(auth, monkeypatch):
     monkeypatch.setattr("app.savings.plans_service.today_ist", lambda: date(2026, 12, 22))
     b = plan(auth).json()
     assert b["made_on"] == "2026-12-22" and b["title"] == "Plan · 22 Dec"
+
+
+def test_put_lines_keeps_line_whose_ref_was_deleted(auth):
+    s = card(auth, "Slice")
+    p = pot(auth)
+    b = plan(auth, lines=[
+        {"kind": "card", "ref_id": s["id"], "amount": "100"},
+        {"kind": "pot", "ref_id": p["id"], "amount": "50"},
+    ]).json()
+    auth.delete(f"/api/payment-methods/{s['id']}", headers=h(auth))
+    auth.delete(f"{POTS}/{p['id']}", headers=h(auth))
+    lines = auth.get(PLANS).json()[0]["lines"]
+    body = [{"id": ln["id"], "kind": ln["kind"], "ref_id": ln["ref_id"], "amount": ln["amount"]} for ln in lines]
+    body[0]["amount"] = "120"
+    body.append({"kind": "other", "label": "Rent", "amount": "10"})
+    r = auth.put(f"{PLANS}/{b['id']}/lines", json=body, headers=h(auth))
+    assert r.status_code == 200, r.text
+    assert [(ln["label"], ln["ref_id"], ln["amount"]) for ln in r.json()["lines"]] == [
+        ("Slice", None, "120.00"), ("Emergency fund", None, "50.00"), ("Rent", None, "10.00")
+    ]
