@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session, defer
 
 from app.payment_methods.models import PaymentMethod
 from app.shared.enums import CardNetwork, PaymentMethodType
+from app.subscriptions.models import Subscription
 
 
 class PaymentMethodRepository:
@@ -12,11 +13,12 @@ class PaymentMethodRepository:
         self.db = db
 
     def list(self, include_inactive: bool) -> list[PaymentMethod]:
-        """Payment methods: credit cards, then upi, then other; by bank (NULLs last), then name."""
+        """Payment methods: credit cards, upi, gift cards, then other; by bank (NULLs last), then name."""
         type_rank = case(
             (PaymentMethod.type == PaymentMethodType.credit_card, 0),
             (PaymentMethod.type == PaymentMethodType.upi, 1),
-            else_=2,
+            (PaymentMethod.type == PaymentMethodType.gift_card, 2),
+            else_=3,
         )
         stmt = (
             select(PaymentMethod)
@@ -70,3 +72,23 @@ class PaymentMethodRepository:
         for field, value in changes.items():
             setattr(method, field, value)
         self.db.flush()
+
+    def delete(self, method: PaymentMethod) -> list[str]:
+        """Delete the method; returns the sorted names of the subscriptions it was unlinked from.
+
+        The FK is ON DELETE SET NULL, so the database clears those subscriptions' payment_method_id.
+        """
+        names = list(
+            self.db.scalars(
+                select(Subscription.merchant_name)
+                .where(Subscription.payment_method_id == method.id)
+                .order_by(Subscription.merchant_name)
+            )
+        )
+        self.db.delete(method)
+        self.db.flush()
+        # Subscriptions already loaded in this session still hold the old id; make them re-read.
+        for obj in self.db.identity_map.values():
+            if isinstance(obj, Subscription) and obj.payment_method_id == method.id:
+                self.db.expire(obj, ["payment_method_id"])
+        return names

@@ -9,7 +9,7 @@ from app.payment_methods import service
 from app.payment_methods.deps import get_payment_method_repo
 from app.payment_methods.models import PaymentMethod
 from app.payment_methods.repository import PaymentMethodRepository
-from app.payment_methods.schemas import PaymentMethodCreate, PaymentMethodOut, PaymentMethodUpdate
+from app.payment_methods.schemas import PaymentMethodCreate, PaymentMethodDeleted, PaymentMethodOut, PaymentMethodUpdate
 
 router = APIRouter(prefix="/api/payment-methods", tags=["payment-methods"], dependencies=[Depends(current_user)])
 
@@ -25,7 +25,7 @@ def _image(upload: UploadFile | None) -> tuple[bytes, str] | None:
         raise HTTPException(status_code=422, detail=str(e)) from None
 
 
-def _call(fn, *args) -> PaymentMethod:
+def _call(fn, *args):
     """Run a service function, mapping its domain errors to HTTP errors."""
     try:
         return fn(*args)
@@ -52,6 +52,11 @@ def create_payment_method(
 @router.patch("/{method_id}", response_model=PaymentMethodOut)
 def update_payment_method(method_id: uuid.UUID, data: PaymentMethodUpdate, repo: Repo) -> PaymentMethod:
     return _call(service.update_method, repo, method_id, data)
+
+
+@router.delete("/{method_id}", response_model=PaymentMethodDeleted)
+def delete_payment_method(method_id: uuid.UUID, repo: Repo) -> PaymentMethodDeleted:
+    return PaymentMethodDeleted(unlinked_subscriptions=_call(service.delete_method, repo, method_id))
 
 
 @router.put("/{method_id}/image", response_model=PaymentMethodOut)
